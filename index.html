@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dino Runner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* Custom CSS for the retro game look */
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a202c; /* Dark background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            border: 8px solid #38b2ac; /* Teal border */
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+            background-color: #2d3748; /* Darker internal background */
+            width: 100%;
+            max-width: 800px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative; /* CRITICAL: Establishes context for absolute overlay */
+        }
+
+        #game-canvas {
+            display: block;
+            background-color: #f7fafc; /* Light canvas background */
+            cursor: pointer;
+            touch-action: manipulation; /* Improves mobile responsiveness */
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            /* Ensure the overlay covers the ENTIRE game container (title, score bar, and canvas) */
+            width: 100%; 
+            height: 100%; 
+            
+            display: flex;
+            flex-direction: column;
+            /* Space between pushes the button to the bottom */
+            justify-content: space-between; 
+            align-items: center;
+            text-align: center;
+            
+            background-color: #1a202c; 
+            color: #ffffff;
+            z-index: 10; /* Ensure it stacks on top */
+            padding: 20px;
+            box-sizing: border-box;
+            border-radius: 4px;
+        }
+        
+        /* FIX: Content block that contains the title, message, and customization panel */
+        .content-block {
+            /* Allows this block to take up all available space */
+            flex-grow: 1; 
+            /* Makes content inside this block scrollable if it gets too tall */
+            overflow-y: auto; 
+            /* Adds padding around the scrollable content */
+            padding-bottom: 20px;
+            width: 100%; /* Ensure it spans the width for centering */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .btn {
+            background-color: #48bb78; /* Green button */
+            color: #1a202c;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            box-shadow: 0 4px #38a169;
+            transition: all 0.1s;
+            z-index: 15; /* Ensure button is above other potential elements */
+            /* Margin on button wrapper will prevent it from touching the edge */
+            margin-bottom: 20px;
+        }
+
+        .btn:hover {
+            background-color: #68d391;
+        }
+
+        .btn:active {
+            box-shadow: 0 1px #38a169;
+            transform: translateY(3px);
+        }
+
+        .label {
+            color: #a0aec0;
+            font-size: 0.75rem;
+            margin-bottom: 4px;
+            line-height: 1.2; 
+        }
+        
+        /* Ensure customization panel also sits above any potential issues */
+        #customization-panel {
+            z-index: 12; 
+            /* Increase gap for better separation of labels */
+            gap: 16px; 
+            padding: 20px; /* Increase overall padding */
+            width: 100%; /* Ensure it uses the full width of the content block */
+            max-width: 600px; /* Keep it centered and contained */
+        }
+        
+        /* Apply vertical margin to grid cells for better separation */
+        #customization-panel > div {
+            margin-bottom: 12px; /* Adds space below each input/label group */
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 640px) {
+            #game-container {
+                max-width: 95%;
+                margin: 20px 0;
+            }
+            .btn {
+                padding: 10px 20px;
+                font-size: 0.8rem;
+            }
+            #customization-panel {
+                /* Changed to 2 columns on mobile for more space */
+                grid-template-columns: repeat(2, 1fr); 
+                gap: 12px;
+                padding: 15px; /* Slightly reduced padding on very small screens */
+            }
+        }
+    </style>
+</head>
+<body class="selection:bg-teal-500 selection:text-white">
+    <div id="game-container" class="relative">
+        <!-- Header bar -->
+        <div class="p-4 text-center text-xl text-teal-400 border-b-4 border-teal-500">
+            DINO DASH
+        </div>
+        <div class="flex justify-between items-center p-2 bg-gray-700 text-white text-sm">
+            <div id="score-display" class="w-1/2 text-left">SCORE: 0</div>
+            <div id="high-score-display" class="w-1/2 text-right text-yellow-300">HIGH: 0</div>
+        </div>
+        <canvas id="game-canvas"></canvas>
+
+        <div id="ui-overlay">
+            <!-- Content Block: Takes up flexible space and scrolls if needed -->
+            <div class="content-block"> 
+                <h1 id="overlay-title" class="text-3xl mb-4 mt-4 text-teal-400">DINO DASH</h1>
+                <p id="overlay-message" class="mb-8 text-sm max-w-sm">
+                    Customize your Dino and obstacles below!
+                </p>
+
+                <!-- Customization Panel -->
+                <div id="customization-panel" class="bg-gray-800 rounded-lg shadow-xl grid grid-cols-2 md:grid-cols-6">
+                    <!-- Dino Customization -->
+                    <div class="col-span-1">
+                        <label for="dino-color" class="label block">Dino Color</label>
+                        <input type="color" id="dino-color" value="#48BB78" class="w-full h-10 rounded-lg cursor-pointer">
+                    </div>
+                    <div class="col-span-1">
+                        <label for="dino-width" class="label block">Dino Width</label>
+                        <input type="number" id="dino-width" value="30" min="10" max="80" class="w-full p-2 bg-gray-700 text-white rounded-lg">
+                    </div>
+                    <div class="col-span-1">
+                        <label for="dino-height" class="label block">Dino Height</label>
+                        <input type="number" id="dino-height" value="40" min="10" max="80" class="w-full p-2 bg-gray-700 text-white rounded-lg">
+                    </div>
+
+                    <!-- Obstacle Customization -->
+                    <div class="col-span-1">
+                        <label for="obstacle-color" class="label block">Obstacle Color</label>
+                        <input type="color" id="obstacle-color" value="#E53E3E" class="w-full h-10 rounded-lg cursor-pointer">
+                    </div>
+                    <div class="col-span-1">
+                        <label for="obstacle-min-size" class="label block">Min Size</label>
+                        <input type="number" id="obstacle-min-size" value="15" min="5" max="50" class="w-full p-2 bg-gray-700 text-white rounded-lg">
+                    </div>
+                    <div class="col-span-1">
+                        <label for="obstacle-max-size" class="label block">Max Size</label>
+                        <input type="number" id="obstacle-max-size" value="40" min="10" max="80" class="w-full p-2 bg-gray-700 text-white rounded-lg">
+                    </div>
+
+                    <!-- Ground Customization -->
+                    <div class="col-span-2 md:col-span-6 mt-4"> 
+                        <label for="ground-color" class="label block">Ground Color</label>
+                        <input type="color" id="ground-color" value="#38B2AC" class="w-full h-10 rounded-lg cursor-pointer">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Button is now anchored at the bottom -->
+            <div>
+                <button id="start-button" class="btn">START GAME</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Game Constants
+        const CANVAS_WIDTH = 600;
+        const CANVAS_HEIGHT = 200;
+        const GROUND_Y = CANVAS_HEIGHT - 20;
+        
+        // Spawning Constants for balanced, non-consecutive spawning (The "kinda lite" setting)
+        const MIN_SPAWN_GAP_FRAMES = 70; // Ensures a mandatory gap to avoid consecutive jumps
+        const MAX_SPAWN_GAP_FRAMES = 120; // Prevents excessively long, boring gaps
+
+        // Game State
+        let canvas, ctx;
+        let dino, gameRunning = false, score = 0, high_score = 0;
+        let obstacles = [];
+        let gameSpeed = 5;
+        let frameCount = 0;
+        let framesToNextObstacle = 0; 
+        let animationFrameId;
+
+        // Game Customization Values
+        let DINO_COLOR;
+        let DINO_WIDTH;
+        let DINO_HEIGHT;
+        let OBSTACLE_COLOR;
+        let OBSTACLE_MIN_SIZE;
+        let OBSTACLE_MAX_SIZE;
+        let GROUND_COLOR;
+        
+        // Dino shape path
+        const DINO_SHAPE_PATH = [
+            { type: 'M', x: 0, y: 1 }, { type: 'L', x: 0.25, y: 1 }, { type: 'L', x: 0.25, y: 0.875 }, { type: 'L', x: 0.45, y: 0.875 }, { type: 'L', x: 0.45, y: 1 }, { type: 'L', x: 1, y: 1 }, 
+            { type: 'L', x: 1, y: 0.5 }, { type: 'L', x: 0.75, y: 0.4 }, { type: 'L', x: 0.7, y: 0.25 }, { type: 'L', x: 0.5, y: 0.35 }, { type: 'L', x: 0.25, y: 0.35 }, { type: 'L', x: 0.05, y: 0.5 },
+            { type: 'Z' }
+        ];
+
+        // --- Utility to Draw Custom Shapes ---
+        function drawShape(ctx, color, x, y, width, height, path, flipX = false) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+
+            path.forEach(point => {
+                let px = point.x * width;
+                let py = point.y * height;
+
+                if (flipX) {
+                    px = width - px;
+                }
+
+                if (point.type === 'M') {
+                    ctx.moveTo(x + px, y + py);
+                } else if (point.type === 'L') {
+                    ctx.lineTo(x + px, y + py);
+                } else if (point.type === 'Z') {
+                    ctx.closePath();
+                }
+            });
+
+            ctx.fill();
+        }
+
+        // --- Initialization and Setup ---
+
+        function updateCustomizationValues() {
+            // Re-fetch inputs inside this function since they are defined outside the scope of variables
+            const dinoColorInput = document.getElementById('dino-color');
+            const dinoWidthInput = document.getElementById('dino-width');
+            const dinoHeightInput = document.getElementById('dino-height');
+            const obstacleColorInput = document.getElementById('obstacle-color');
+            const obstacleMinSizeInput = document.getElementById('obstacle-min-size');
+            const obstacleMaxSizeInput = document.getElementById('obstacle-max-size');
+            const groundColorInput = document.getElementById('ground-color');
+            
+            DINO_COLOR = dinoColorInput.value;
+            DINO_WIDTH = parseInt(dinoWidthInput.value);
+            DINO_HEIGHT = parseInt(dinoHeightInput.value);
+            OBSTACLE_COLOR = obstacleColorInput.value;
+            OBSTACLE_MIN_SIZE = parseInt(obstacleMinSizeInput.value);
+            OBSTACLE_MAX_SIZE = parseInt(obstacleMaxSizeInput.value);
+            GROUND_COLOR = groundColorInput.value;
+
+            // Input bounds check
+            DINO_WIDTH = Math.max(10, Math.min(80, DINO_WIDTH || 30));
+            DINO_HEIGHT = Math.max(10, Math.min(80, DINO_HEIGHT || 40));
+            OBSTACLE_MIN_SIZE = Math.max(5, Math.min(50, OBSTACLE_MIN_SIZE || 15));
+            OBSTACLE_MAX_SIZE = Math.max(10, Math.min(80, OBSTACLE_MAX_SIZE || 40));
+        }
+
+        function init() {
+            canvas = document.getElementById('game-canvas');
+            ctx = canvas.getContext('2d');
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+
+            updateCustomizationValues(); // Initial read
+
+            // Load high score from local storage
+            high_score = localStorage.getItem('dinoHighScore') || 0;
+            document.getElementById('high-score-display').textContent = `HIGH: ${high_score}`;
+
+            // Initialize event listeners for input changes
+            const inputs = [
+                document.getElementById('dino-color'), document.getElementById('dino-width'), document.getElementById('dino-height'), 
+                document.getElementById('obstacle-color'), document.getElementById('obstacle-min-size'), document.getElementById('obstacle-max-size'), 
+                document.getElementById('ground-color')
+            ];
+            inputs.forEach(input => input.addEventListener('change', updateCustomizationValues));
+
+            // Initialize event listeners for game control
+            document.addEventListener('keydown', handleInput);
+            canvas.addEventListener('mousedown', handleInput); 
+            canvas.addEventListener('touchstart', handleInput); 
+            document.getElementById('start-button').addEventListener('click', startGame);
+
+            dino = new Dino(); 
+            draw();
+        }
+
+        // --- Game Entities ---
+
+        class Dino {
+            constructor() {
+                this.width = DINO_WIDTH;
+                this.height = DINO_HEIGHT;
+                this.x = 50;
+                this.y = GROUND_Y - this.height; 
+                this.velocityY = 0;
+                this.gravity = 0.8;
+                this.jumpStrength = -15;
+                this.isJumping = false;
+            }
+
+            update() {
+                this.width = DINO_WIDTH;
+                this.height = DINO_HEIGHT;
+                
+                if (this.isJumping) {
+                    this.velocityY += this.gravity;
+                    this.y += this.velocityY;
+
+                    if (this.y >= GROUND_Y - this.height) {
+                        this.y = GROUND_Y - this.height;
+                        this.isJumping = false;
+                        this.velocityY = 0;
+                    }
+                } else {
+                    this.y = GROUND_Y - this.height;
+                }
+            }
+
+            draw() {
+                drawShape(ctx, DINO_COLOR, this.x, this.y, this.width, this.height, DINO_SHAPE_PATH, true);
+            }
+
+            jump() {
+                if (!this.isJumping) {
+                    this.isJumping = true;
+                    this.velocityY = this.jumpStrength;
+                }
+            }
+        }
+
+        class Obstacle {
+            constructor(x) {
+                const sizeRange = OBSTACLE_MAX_SIZE - OBSTACLE_MIN_SIZE;
+                this.width = OBSTACLE_MIN_SIZE + Math.random() * sizeRange;
+                this.height = OBSTACLE_MIN_SIZE + Math.random() * sizeRange;
+                
+                this.x = x;
+                this.y = GROUND_Y - this.height;
+            }
+
+            update() {
+                this.x -= gameSpeed;
+            }
+
+            // Defines a simple Cactus profile relative to (0, 0)
+            drawCactus(w, h) {
+                ctx.beginPath();
+                ctx.moveTo(this.x + 0, this.y + h); 
+                ctx.lineTo(this.x + 0, this.y + h * 0.2); 
+                ctx.lineTo(this.x + w * 0.2, this.y + h * 0.2); 
+                ctx.lineTo(this.x + w * 0.2, this.y + h * 0.4); 
+                ctx.lineTo(this.x + w * 0.4, this.y + h * 0.4); 
+                ctx.lineTo(this.x + w * 0.4, this.y + h * 0.1); 
+                ctx.lineTo(this.x + w, this.y + h * 0.1); 
+                ctx.lineTo(this.x + w, this.y + h * 0.3); 
+                ctx.lineTo(this.x + w * 0.8, this.y + h * 0.3); 
+                ctx.lineTo(this.x + w * 0.8, this.y + h * 0.5); 
+                ctx.lineTo(this.x + w * 0.6, this.y + h * 0.5); 
+                ctx.lineTo(this.x + w * 0.6, this.y + h); 
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            draw() {
+                ctx.fillStyle = OBSTACLE_COLOR;
+                this.drawCactus(this.width, this.height);
+            }
+
+            checkCollision(dino) {
+                return dino.x < this.x + this.width &&
+                       dino.x + dino.width > this.x &&
+                       dino.y < this.y + this.height &&
+                       dino.y + dino.height > this.y;
+            }
+        }
+
+        // --- Game Logic ---
+
+        function handleInput(event) {
+            const isJumpInput = event.key === ' ' || event.key === 'Space' || event.type === 'mousedown' || event.type === 'touchstart';
+            
+            if (isJumpInput) {
+                event.preventDefault(); 
+                if (!gameRunning) {
+                    startGame();
+                } else {
+                    dino.jump();
+                }
+            }
+        }
+
+        function calculateNextSpawnTime() {
+            const gapRange = MAX_SPAWN_GAP_FRAMES - MIN_SPAWN_GAP_FRAMES;
+            let nextGap = MIN_SPAWN_GAP_FRAMES + Math.random() * gapRange;
+
+            // Reduce the gap as speed increases to keep difficulty rising
+            const speedReduction = Math.floor(gameSpeed * 5); 
+            nextGap -= speedReduction;
+
+            // Ensure the gap doesn't fall below half the minimum required gap
+            return Math.max(MIN_SPAWN_GAP_FRAMES / 2, nextGap);
+        }
+
+        function startGame() {
+            if (gameRunning) return;
+            
+            updateCustomizationValues();
+
+            // Reset state
+            gameRunning = true;
+            score = 0;
+            gameSpeed = 5; // Initial speed
+            obstacles = [];
+            frameCount = 0;
+            framesToNextObstacle = calculateNextSpawnTime(); // Set initial time
+            dino = new Dino(); 
+
+            // Hide overlay, show game
+            document.getElementById('ui-overlay').style.display = 'none';
+            
+            cancelAnimationFrame(animationFrameId);
+            gameLoop();
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            cancelAnimationFrame(animationFrameId);
+
+            const highScoreDisplay = document.getElementById('high-score-display');
+            const overlayTitle = document.getElementById('overlay-title');
+            const overlayMessage = document.getElementById('overlay-message');
+            const startButton = document.getElementById('start-button');
+            const uiOverlay = document.getElementById('ui-overlay');
+
+
+            if (score > high_score) {
+                high_score = score;
+                localStorage.setItem('dinoHighScore', high_score);
+                highScoreDisplay.textContent = `HIGH: ${high_score} (NEW!)`;
+            } else {
+                highScoreDisplay.textContent = `HIGH: ${high_score}`;
+            }
+
+            // The overlay is now correctly sized and positioned to cover everything
+            uiOverlay.style.display = 'flex';
+            overlayTitle.textContent = 'GAME OVER!';
+            overlayMessage.innerHTML = `Your Score: ${score}<br>Press RESTART to try again.`; 
+            startButton.textContent = 'RESTART';
+        }
+
+        function spawnObstacle() {
+            framesToNextObstacle--;
+
+            if (framesToNextObstacle <= 0) {
+                const newObstacle = new Obstacle(CANVAS_WIDTH + 10);
+                obstacles.push(newObstacle);
+                
+                framesToNextObstacle = calculateNextSpawnTime();
+            }
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            frameCount++;
+            score++;
+            document.getElementById('score-display').textContent = `SCORE: ${score}`;
+
+            // Gradually increase game speed every 1000 points.
+            if (score % 1000 === 0 && score > 0) {
+                gameSpeed += 0.5;
+                console.log('Game Speed increased to: ' + gameSpeed);
+            }
+
+            dino.update();
+            spawnObstacle();
+
+            // Update obstacles and check for collisions
+            for (let i = 0; i < obstacles.length; i++) {
+                let obstacle = obstacles[i];
+                obstacle.update();
+
+                if (obstacle.checkCollision(dino)) {
+                    gameOver();
+                    return;
+                }
+
+                // Remove obstacles that move off screen
+                if (obstacle.x + obstacle.width < 0) {
+                    obstacles.splice(i, 1);
+                    i--;
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            ctx.fillStyle = GROUND_COLOR;
+            ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_Y);
+
+            if (dino) {
+                dino.draw();
+            }
+
+            obstacles.forEach(obstacle => obstacle.draw());
+
+            if (gameRunning) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
